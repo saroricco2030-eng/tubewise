@@ -1,7 +1,7 @@
 import "server-only"
 
 import { createAdminClient } from "@/lib/supabase/admin"
-import { openSecret, sealSecret, secretHint } from "@/lib/crypto/secret-box"
+import { isSealedSecret, openSecret, sealSecret, secretHint } from "@/lib/crypto/secret-box"
 
 /**
  * 사용자 API 키 저장소. 서버 전용.
@@ -74,6 +74,16 @@ export async function readUserSecret(
 
   const envelope = (data as Record<string, string | null>)[column]
   if (!envelope) return null
+
+  // 🔴 봉투가 아닌 값이 들어 있을 수 있다 — 002 이전의 평문, 또는 손상된 행.
+  // 그대로 openSecret 에 넘기면 복호화 예외가 500 으로 올라가 "키를 넣었는데 왜 안 되지" 가 된다.
+  // 없음(null)과 못 읽음(예외)을 가른다 — 못 읽음은 무엇을 해야 하는지 말한다.
+  if (!isSealedSecret(envelope)) {
+    throw new Error(
+      `Stored ${provider} secret is not a valid envelope. ` +
+        "설정에서 키를 다시 저장해야 합니다."
+    )
+  }
 
   return openSecret(envelope)
 }

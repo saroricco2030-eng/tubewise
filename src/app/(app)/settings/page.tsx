@@ -10,6 +10,8 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
+// 타입은 defaults.ts 가 소유한다. 화면이 사본을 들고 있으면 서버 스키마와 조용히 갈린다.
+import type { LearningSettings } from "@/lib/learning/defaults"
 
 /**
  * 설정 — API 키 · 학습 · 데이터 · 계정.
@@ -28,11 +30,6 @@ interface SecretStatus {
   isSet: boolean
   hint: string | null
   setAt: string | null
-}
-
-interface LearningSettings {
-  dailyNewCardLimit: number
-  leechLapseThreshold: number
 }
 
 interface Bound {

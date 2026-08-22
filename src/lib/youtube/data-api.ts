@@ -1,3 +1,5 @@
+import "server-only"
+
 import type {
   YouTubeVideoMeta,
   YouTubeChannelMeta,
@@ -98,7 +100,8 @@ async function ytFetch<T>(
   throw new Error(`YouTube API error ${res.status}: ${message}`)
 }
 
-export async function resolveChannelHandle(handle: string, apiKey?: string | null): Promise<string> {
+/** 파일 내부 전용. 유일한 외부 호출부였던 api/youtube/channel 라우트가 삭제됐다. */
+async function resolveChannelHandle(handle: string, apiKey?: string | null): Promise<string> {
   const data = await ytFetch<YouTubeAPIResponse>(
     "channels",
     { part: "id", forHandle: handle },
