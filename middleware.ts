@@ -61,11 +61,20 @@ export async function middleware(request: NextRequest) {
 
   const requestHeaders = new Headers(request.headers)
   requestHeaders.set("x-nonce", nonce)
-  // 🔴 이 줄이 없으면 `'strict-dynamic'` 이 `'self'` 를 무효화해 **모든 스크립트가 차단된다.**
-  // Next.js 는 요청 헤더의 CSP 에서 nonce 를 읽어 자기 부트스트랩 스크립트에 붙인다.
-  // 예전에는 x-nonce 만 넣고 이 헤더를 안 넣었고, x-nonce 를 읽는 코드도 0건이었다 —
-  // 즉 CSP_MODE=enforce 로 올리는 순간 앱이 흰 화면이 되는 상태였고,
-  // README 는 그 스위치를 "관찰 후 켜면 된다" 고 약속하고 있었다.
+  // 🔴 `'strict-dynamic'` 은 `'self'` 를 무효화한다 — nonce 가 실제로 붙지 않으면
+  // **모든 스크립트가 차단되고 앱이 흰 화면이 된다.** 그게 성립하려면 세 가지가 다 필요하다:
+  //
+  //   ① 요청 헤더에 CSP 를 심는다 (아래 줄). Next.js 는 여기서 nonce 를 읽어
+  //      자기 부트스트랩 스크립트에 붙인다.
+  //   ② 페이지가 **동적 렌더링**이어야 한다. 정적 프리렌더된 HTML 은 빌드 시점에
+  //      만들어져 요청이 없고, 따라서 nonce 를 받을 수 없다.
+  //      `src/app/layout.tsx` 가 `headers()` 를 읽어 트리 전체를 동적으로 만든다.
+  //   ③ 서드파티가 렌더하는 인라인 스크립트는 nonce 를 **직접 받아야** 한다.
+  //      next-themes 의 부트스트랩이 그렇다 — 같은 레이아웃에서 `nonce` prop 으로 넘긴다.
+  //
+  // 셋 중 하나라도 빠지면 enforce 에서 앱이 죽는다. ②③ 이 빠진 상태를 실측했었다:
+  // 스크립트 17개 중 nonce 0개 · body 텍스트 0자 · 하이드레이션 실패.
+  // 지금은 셋 다 있고, enforce 로 켠 브라우저에서 CSP 위반 0건을 확인했다.
   requestHeaders.set("Content-Security-Policy", csp)
 
   let supabaseResponse = NextResponse.next({ request: { headers: requestHeaders } })
