@@ -1,36 +1,126 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# TubeWise
 
-## Getting Started
+YouTube 강의에서 지식을 추출하고, **자막 근거가 붙은 회상 문항**으로 간격 반복 복습까지 이어가는 개인 학습 도구.
 
-First, run the development server:
+Next.js 16 · React 19 · Supabase · Anthropic Claude.
+
+---
+
+## 왜 요약만으로 끝나지 않는가
+
+영상을 보고 요약을 읽는 것은 학습처럼 느껴지지만 대개 학습이 아니다. 매끄럽게 읽히는 감각(fluency)을
+이해로 착각하는 것이 가장 흔한 실패이고, AI 요약은 그 착각을 더 매끄럽게 만든다.
+
+그래서 이 앱은 추출 결과에 **회상 문항(learning cards)** 을 함께 만든다. 각 문항은
+
+- 자막 원문 인용 (`source_quote`)
+- 그 인용이 나오는 영상 시각 (`source_start_seconds`)
+- 인지 수준 (`bloom_level`)
+
+을 함께 저장한다. 서버는 인용문이 **자막에 실제로 존재하는지 다시 대조**하고, 찾지 못한 문항은
+복습 큐에 넣지 않고 보류한다. 보류된 문항은 `/review/suspended` 에서 원문을 확인하고 되살리거나
+지울 수 있다 — 되살릴 경로가 없으면 그건 보류가 아니라 조용한 삭제다.
+
+복습 일정은 SuperMemo **SM-2** 를 그대로 구현했다 (`src/lib/learning/sm2.ts`).
+원문: <https://super-memory.com/english/ol/sm2.htm>
+
+신규 문항 유입은 하루 상한으로 제어한다 (`src/lib/learning/queue.ts`). 이게 없으면 채널 하나를
+추출한 날 수천 장이 한꺼번에 만기가 되어 큐를 쓸 수 없게 된다.
+
+---
+
+## 설치
 
 ```bash
+npm install
+cp env.example .env.local   # 값을 채운다
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+필수 환경변수는 `env.example` 에 용도와 함께 적혀 있다. 특히 두 가지는 잃어버리면 복구가 안 된다:
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+- `SUPABASE_SERVICE_ROLE_KEY` — 서버 전용. `NEXT_PUBLIC_` 을 붙이면 브라우저로 나간다.
+- `API_KEY_ENCRYPTION_KEY` — 사용자 API 키 복호화 키. 바꾸면 기존 키를 전부 못 읽는다.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+### 마이그레이션
 
-## Learn More
+Supabase SQL 에디터에서 번호 순서대로 실행한다.
 
-To learn more about Next.js, take a look at the following resources:
+| 파일 | 하는 일 | 재실행 |
+|---|---|---|
+| `001_initial_schema.sql` | 기본 스키마 | 1회만 |
+| `002_integrity_secrets_learning.sql` | `summaries` UNIQUE 복구 · 키 암호화 저장소 · 회상 문항 | 1회만 |
+| `003_schema_honesty_and_controls.sql` | 죽은 테이블 활성화 · 컬럼명 정정 · 학습 유입 제어 · 검색 인덱스 · RLS WITH CHECK | 여러 번 안전 |
+| `004_audit_round1_fixes.sql` | 전수검수 1차 — `profiles` 컬럼 권한 · 평문 키 컬럼 비우기 · EF 타입·제약 · 통계 RPC · 함수 `search_path` 고정 | 여러 번 안전 |
+| `005_audit_round2_fixes.sql` | 전수검수 2차 — **004 의 권한 부여 순서 정정**(아래) · EF 클램프 후 제약 · 복습 이전 상태 기록 · 만기 큐 인덱스 · FK 인덱스 복구 · RPC 재작성 | 여러 번 안전 |
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+`002` 는 001 에 빠져 있던 `summaries UNIQUE(video_id, user_id)` 를 복구한다. **이 제약이 없으면
+요약이 한 건도 저장되지 않는다** (Postgres 42P10).
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+🔴 **`005` 는 선택이 아니다.** `004` 는 `GRANT SELECT ON profiles` 를 먼저 실행한 뒤
+컬럼 단위 `REVOKE` 를 걸었는데, PostgreSQL 에서 **테이블 전체 권한이 있으면 컬럼 REVOKE 는
+아무 일도 하지 않는다.** 즉 004 만 적용한 상태는 평문 키 컬럼이 다시 읽히는 상태다.
+005 는 `REVOKE ALL` → `GRANT (컬럼 목록)` 순서로 바로잡는다. 004 를 이미 돌렸다면 반드시 005 도 돌린다.
 
-## Deploy on Vercel
+`002` 파일 맨 아래에는 평문 API 키 컬럼을 제거하는 `DROP COLUMN` 두 줄이 **주석 처리된 채** 있다.
+되돌릴 수 없으므로 자동 실행하지 않는다 — 모든 사용자가 Settings 에서 키를 다시 저장한 것을 확인한
+뒤 직접 실행한다.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+---
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## 검증
+
+```bash
+npm run verify
+```
+
+`typecheck` → `lint` → `test` 를 차례로 돌린다. 같은 순서를 `.github/workflows/verify.yml` 이
+푸시·PR 마다 돌리고, 마지막에 프로덕션 의존성 audit 을 본다.
+
+테스트는 Node 내장 러너(`node --test`)를 쓴다. 별도 러너를 넣지 않은 이유는 순수 함수만
+테스트하기 때문이고, `test/resolve-hooks.mjs` 가 앱과 **같은 import 관례**(확장자 없음, `@/` 별칭)를
+해석해 준다 — 테스트를 위해 프로덕션 코드를 바꾸지 않기 위해서다.
+
+테스트가 있는 모듈. **전부 순수 함수는 아니다** — `secret-box` 는 Node `crypto` 를,
+`rate-limit` 은 모듈 수준 `Map` 을 쓴다(그래서 `resetRateLimitsForTest` 가 있다).
+"I/O 없음" 이라고 적었던 이전 문장은 사실이 아니어서 고쳤다.
+
+| 모듈 | 무엇을 고정하나 |
+|---|---|
+| `lib/learning/sm2.ts` | SM-2 공식 · EF 하한 · 실패 시 EF 불변 · DST 무관 날짜 산술 |
+| `lib/learning/queue.ts` | 신규 유입 상한 · 로컬 하루 경계 · leech 임계 |
+| `lib/knowledge/search-filter.ts` | PostgREST 필터 인젝션 방어 |
+| `lib/ai/prompts.ts` | `$&` 치환 패턴 오염 회귀 · 절단 표시 |
+| `lib/ai/evidence.ts` | 인용 매칭 · 정규화 · **반복 인용에서 모델 시각에 가장 가까운 출현 선택** |
+| `lib/ai/cost.ts` | 비용 계산 · 소액 표기 |
+| `lib/crypto/secret-box.ts` | 왕복 · nonce 재사용 금지 · 변조 탐지 · 키 검증 |
+| `lib/youtube/parser.ts` | URL 형태별 파싱 · 거부 조건 · **`?list=` 가 붙은 네 형태** · `embed/videoseries` |
+| `lib/http/rate-limit.ts` | 윈도우 경계(`resetAt` 정확히) · `retryAfterSeconds ≥ 1` · 사용자/버킷 격리 |
+| `lib/http/origin.ts` | CSRF Origin 판정 · 서브도메인 위조 거부 |
+| `lib/youtube/transcript.ts` | 타임코드 마커 · 한국어 분량 측정 · 시각 없는 조각 폐기 |
+| `lib/ai/manual-mode.ts` | 수동 모드 결과 파싱 · 코드펜스·잡음 제거 |
+
+모든 검사는 **변이 프로브**로 확인했다. 상수를 바꾸거나 이스케이프를 제거하거나 정규화를 없애면
+실제로 실패한다. 통과했다는 것은 관찰이 아니다 — 실패를 심었더니 실패하는 것이 관찰이다.
+
+`npm test` 는 `test/run-tests.mjs` 를 통과한다. 이 래퍼가 막는 것 두 가지:
+
+- 글롭이 아무것도 매치하지 않아도 `node --test` 는 **종료코드 0** 을 낸다 → 파일 수 하한을 강제한다.
+- 파일 수만 세면 빈 `.test.ts` 로 게이트를 통과시킬 수 있다 → **검사 호출이 없는 파일을 거부**한다.
+
+하한은 현재 값(파일 12 · 통과 182)의 약 80% 로 잡혀 있다. 테스트를 의도적으로 줄일 때만
+이 숫자를 내리고, 왜 줄였는지 커밋에 적는다.
+
+---
+
+## 알려진 한계 (숨기지 않는다)
+
+| 항목 | 상태 |
+|---|---|
+| 자막 추출 경로 | YouTube Data API 에는 제3자용 자막 본문 엔드포인트가 **없다**. `youtube-caption-extractor` 는 비공개 엔드포인트를 쓴다. ToS 원문 대조는 하지 않았다(CLAIMED). 상업적·대량 사용 전 법무 검토 필요 |
+| 배치 처리 | 브라우저 탭이 처리를 밀고 있다. 탭을 닫으면 남은 영상은 대기 상태로 멈춘다. 서버 워커(cron/queue)로 옮기는 것이 정답 |
+| Rate limit | 프로세스 메모리 기반. 서버리스 다중 인스턴스에서는 상한이 인스턴스 수만큼 곱해진다. 교체 지점은 `lib/http/rate-limit.ts` 한 파일 |
+| CSP | 기본 **report-only**. 리포트를 관찰한 뒤 `CSP_MODE=enforce` 로 올린다 |
+| 스케줄러 | SM-2. FSRS 가 같은 파지율에서 복습 횟수를 줄인다는 벤치마크가 있으나 2차 출처뿐이라 채택하지 않았다. `card_reviews` 가 원본 평점을 남기므로 나중에 교체해도 카드가 리셋되지 않는다 |
+| 비용 표시 | 토큰 수는 API 실측값, 금액은 **추정치**다. 단가 등급 CLAIMED(2026-06-24 캐시본). `ANTHROPIC_*_USD_PER_MTOK` 로 덮어쓸 수 있다 |
+| 실기기 검증 | 코드 검증(타입·린트·테스트·빌드)만 했다. 실제 Supabase 인스턴스에서의 동작은 **사람이 확인해야 한다** |
