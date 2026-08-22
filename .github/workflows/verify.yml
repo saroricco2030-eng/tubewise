@@ -1,0 +1,52 @@
+name: verify
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+# 같은 브랜치에 새 푸시가 오면 앞선 실행을 취소한다. 낡은 결과를 기다릴 이유가 없다.
+concurrency:
+  group: verify-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    # 롤링 라벨은 이미지 갱신 시 빌드를 조용히 갈라놓는다. 핀을 박는다.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          # 테스트가 Node 내장 러너와 타입 스트리핑에 의존한다.
+          # .nvmrc 를 단일 출처로 두어 로컬과 CI 가 갈리지 않게 한다.
+          node-version-file: ".nvmrc"
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Lint
+        # 경고를 통과시키면 규칙을 warn 으로 낮추는 것만으로 게이트가 무력화된다.
+        run: npm run lint
+
+      - name: Test
+        run: npm test
+
+      # 빌드는 Supabase 값을 읽지만 실제로 접속하지는 않는다.
+      # 자리표시자를 넣는 이유는 빌드 시점 undefined 로 죽지 않게 하기 위해서다.
+      - name: Build
+        run: npm run build
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: https://ci-placeholder.supabase.co
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-placeholder-anon-key
+
+      # 취약점은 빌드가 끝난 뒤 별도로 본다 — 실패해도 빌드 결과를 못 보는 일이 없게.
+      - name: Audit (production dependencies)
+        run: npm audit --omit=dev --audit-level=high

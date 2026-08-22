@@ -1,0 +1,8 @@
+# 줄바꿈을 저장소에서 LF 로 고정한다.
+# 이 감사 중 CRLF/LF 혼재로 패치 3건이 조용히 no-op 이 됐다 — 문자열이 일치하지 않는데
+# 도구는 성공으로 보고했다. 형식 취향이 아니라 정확성 문제다.
+* text=auto eol=lf
+*.sql text eol=lf
+*.png binary
+*.ico binary
+*.woff2 binary

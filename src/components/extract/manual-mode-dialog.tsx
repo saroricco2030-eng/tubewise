@@ -49,10 +49,10 @@ export function ManualModeDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-2xl">
         <DialogHeader>
-          <DialogTitle>Manual Mode</DialogTitle>
+          <DialogTitle>수동 모드</DialogTitle>
           <DialogDescription>
-            No API key configured. Copy the prompt below, paste it into Claude
-            or any AI, then paste the result back.
+            Anthropic 키가 없습니다. 아래 프롬프트를 복사해 원하는 AI 에 붙여넣고,
+            받은 JSON 을 다시 여기에 붙여넣으세요. 자막 근거는 서버가 다시 대조합니다.
           </DialogDescription>
         </DialogHeader>
 
@@ -65,7 +65,7 @@ export function ManualModeDialog({
                 <span className="flex size-6 items-center justify-center rounded-full bg-primary text-primary-foreground text-xs font-medium">
                   1
                 </span>
-                <span className="text-sm font-medium">Copy prompt</span>
+                <span className="text-sm font-medium">프롬프트 복사</span>
               </div>
               <div className="max-h-48 overflow-auto rounded-lg border bg-muted/50 p-3">
                 <pre className="whitespace-pre-wrap text-xs text-muted-foreground">
@@ -80,10 +80,10 @@ export function ManualModeDialog({
                   ) : (
                     <Copy className="size-4" />
                   )}
-                  {copied ? "Copied!" : "Copy Full Prompt"}
+                  {copied ? "복사했습니다" : "전체 프롬프트 복사"}
                 </Button>
                 <Button variant="outline" onClick={() => setStep(2)}>
-                  Next: Paste Result
+                  다음: 결과 붙여넣기
                 </Button>
               </div>
             </div>
@@ -96,18 +96,19 @@ export function ManualModeDialog({
                   2
                 </span>
                 <span className="text-sm font-medium">
-                  Paste AI response here
+                  AI 응답 붙여넣기
                 </span>
               </div>
               <textarea
                 value={pastedResult}
                 onChange={(e) => setPastedResult(e.target.value)}
-                placeholder="Paste the JSON response from Claude here..."
+                aria-label="AI 응답 JSON"
+                placeholder="AI 가 돌려준 JSON 을 붙여넣으세요"
                 className="min-h-[200px] w-full rounded-lg border bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring resize-y"
               />
               <div className="flex gap-2">
                 <Button variant="outline" onClick={() => setStep(1)}>
-                  Back
+                  이전
                 </Button>
                 <Button
                   onClick={handleSubmit}
@@ -115,7 +116,7 @@ export function ManualModeDialog({
                   className="gap-2"
                 >
                   <ClipboardPaste className="size-4" />
-                  Save Result
+                  저장
                 </Button>
               </div>
             </div>

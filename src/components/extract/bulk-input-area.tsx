@@ -9,13 +9,6 @@ interface BulkInputAreaProps {
   parsedResults: ParsedYouTubeURL[]
 }
 
-const TYPE_COLORS: Record<string, string> = {
-  video: "bg-blue-500/10 text-blue-600",
-  channel: "bg-emerald-500/10 text-emerald-600",
-  playlist: "bg-amber-500/10 text-amber-600",
-  unknown: "bg-red-500/10 text-red-600",
-}
-
 export function BulkInputArea({ onChange, parsedResults }: BulkInputAreaProps) {
   const [text, setText] = useState("")
 
@@ -27,7 +20,8 @@ export function BulkInputArea({ onChange, parsedResults }: BulkInputAreaProps) {
   return (
     <div className="space-y-3">
       <textarea
-        placeholder="Paste multiple YouTube URLs (one per line)..."
+        aria-label="여러 YouTube URL"
+        placeholder="YouTube URL 을 한 줄에 하나씩 붙여넣으세요"
         value={text}
         onChange={(e) => handleChange(e.target.value)}
         className="min-h-[160px] w-full rounded-lg border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 resize-y"
@@ -38,11 +32,11 @@ export function BulkInputArea({ onChange, parsedResults }: BulkInputAreaProps) {
           {parsedResults.map((p, i) => (
             <Badge
               key={i}
-              variant="secondary"
-              className={`text-xs ${TYPE_COLORS[p.type]}`}
+              variant={p.type === "unknown" ? "outline" : "secondary"}
+              className="font-normal text-xs"
             >
               {p.type === "unknown"
-                ? `Invalid: ${p.originalUrl.slice(0, 30)}...`
+                ? `인식 불가: ${p.originalUrl.slice(0, 30)}…`
                 : `${p.type}: ${p.videoId || p.channelId || p.channelHandle || p.playlistId}`}
             </Badge>
           ))}
