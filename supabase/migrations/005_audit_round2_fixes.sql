@@ -15,9 +15,10 @@ BEGIN;
 --
 -- PostgreSQL 에서 이 순서는 **동작하지 않는다.** 권한 검사는 테이블 ACL 을 먼저 보고,
 -- 통과하면 컬럼 ACL 을 아예 보지 않는다. 테이블 권한을 컬럼 REVOKE 로 깎을 수 없다.
--- (REVOKE 문서: "if a role has been granted privileges on a table, then revoking the same
---  privileges from individual columns will have no effect." 등급 CLAIMED — 2차 인용.
---  1차 문서를 열어 확인하지 못했으나, 확인 없이도 안전한 쪽은 002 의 순서다.)
+-- 등급 VERIFIED — PostgreSQL 공식 문서 REVOKE, Description 절:
+--   "On the other hand, if a role has been granted privileges on a table, then revoking
+--    the same privileges from individual columns will have no effect."
+--   https://www.postgresql.org/docs/current/sql-revoke.html
 --
 -- 004 가 같은 트랜잭션에서 값을 NULL 로 만들었으므로 지금 새는 값은 없다. 새는 것은
 -- **절차**다 — COMMENT 가 다음 사람에게 작동하지 않는 방법을 지시하고 있었다.
@@ -48,9 +49,17 @@ COMMENT ON TABLE profiles IS
 -- 2. 🔴 004 의 ease_factor 제약이 첫 실행에서 전체 롤백될 수 있었다
 -- ─────────────────────────────────────────────────────────────
 -- float4 로 저장된 1.3 을 float8 로 넓히면 1.2999999523162841797 이 된다(Node 로 실측).
--- 004 는 타입을 바꾼 **직후** CHECK 을 걸었다. 기존 행 검증이 돌면서, EF 가 바닥에 닿은
--- 카드가 한 장이라도 있으면 23514 로 실패하고 004 전체가 롤백된다 —
--- 004 가 고치겠다고 지목한 바로 그 카드가 004 를 못 돌게 만든다.
+-- 004 는 타입을 바꾼 **직후** CHECK 을 걸었고, 기존 행 검증이 23514 로 실패하면
+-- 004 전체가 롤백된다.
+--
+-- ⚠️ 등급 UNVERIFIED — **그 실패가 실제로 일어나는지는 확인하지 못했다.**
+-- 002 의 인라인 CHECK(ease_factor >= 1.3)에서 타입 없는 리터럴이 float4 로 해석되면
+-- 하한에 닿은 행 자체가 저장되지 않고, 그러면 아래 UPDATE 는 0행을 맞춘다.
+-- PostgreSQL 인스턴스가 없어 어느 쪽인지 판정하지 못했다.
+--
+-- 그래도 순서는 이대로 둔다 — **어느 쪽이든 안전한 방향**이기 때문이다.
+-- 데이터를 먼저 맞추고 제약을 거는 것은 실패 시나리오가 없으면 손해가 없고,
+-- 있으면 마이그레이션 전체를 구한다.
 --
 -- 여기서는 순서를 바꾼다: **먼저 데이터를 맞추고 그 다음 제약을 건다.**
 ALTER TABLE learning_cards DROP CONSTRAINT IF EXISTS learning_cards_ease_factor_check;

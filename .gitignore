@@ -22,7 +22,16 @@
 
 # misc
 .DS_Store
+
+# 시크릿이 들어가는 파일 형태. 지금은 저장소에 없지만,
+# 생겼을 때 막을 규칙이 없으면 그때 막지 못한다.
 *.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+.npmrc
 
 # debug
 npm-debug.log*

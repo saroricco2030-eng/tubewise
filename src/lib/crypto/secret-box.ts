@@ -1,6 +1,6 @@
 import "server-only"
 
-import { createCipheriv, createDecipheriv, randomBytes, timingSafeEqual } from "node:crypto"
+import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto"
 
 /**
  * 사용자 API 키를 DB 에 넣기 전에 씌우는 봉투. AES-256-GCM.
@@ -96,15 +96,3 @@ export function secretHint(plaintext: string): string {
   return `${plaintext.slice(0, HEAD)}…${plaintext.slice(-TAIL)}`
 }
 
-/**
- * 내용은 상수 시간으로 비교한다. **길이는 그렇지 않다** — timingSafeEqual 은 길이가 다르면
- * 던지므로 그 전에 반환해야 하고, 그래서 길이 차이는 타이밍으로 관측될 수 있다.
- * (예전 주석은 "길이·내용이 타이밍으로 새지 않게" 라고 적혀 있었지만 길이는 샌다.)
- * 이 함수가 쓰이는 자리(키 회전·중복 저장 판정)에서 길이 노출은 실질 위험이 아니다.
- */
-export function secretsEqual(a: string, b: string): boolean {
-  const bufA = Buffer.from(a, "utf8")
-  const bufB = Buffer.from(b, "utf8")
-  if (bufA.length !== bufB.length) return false
-  return timingSafeEqual(bufA, bufB)
-}

@@ -5,7 +5,7 @@ import { randomBytes } from "node:crypto"
 // 모듈이 로드 시점이 아니라 호출 시점에 키를 읽으므로, import 후에 설정해도 된다.
 process.env.API_KEY_ENCRYPTION_KEY = randomBytes(32).toString("base64")
 
-const { isSealedSecret, openSecret, sealSecret, secretHint, secretsEqual } = await import(
+const { isSealedSecret, openSecret, sealSecret, secretHint } = await import(
   "./secret-box.ts"
 )
 
@@ -106,14 +106,6 @@ describe("secretHint", () => {
   test("짧은 값은 통째로 가린다", () => {
     assert.equal(secretHint("abc"), "••••")
     assert.ok(!secretHint("abcdefgh").includes("abcdefgh"))
-  })
-})
-
-describe("secretsEqual", () => {
-  test("같으면 참, 다르면 거짓", () => {
-    assert.equal(secretsEqual(SAMPLE_KEY, SAMPLE_KEY), true)
-    assert.equal(secretsEqual(SAMPLE_KEY, SAMPLE_KEY + "x"), false)
-    assert.equal(secretsEqual("a", "b"), false)
   })
 })
 
