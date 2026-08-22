@@ -31,7 +31,15 @@ Next.js 16 · React 19 · Supabase · Anthropic Claude.
 
 ## 설치
 
+Node 는 **22.18 이상**이 필요하다(`package.json` 의 `engines`). 개발에 쓰는 버전은
+`.nvmrc` 에 v24.13.0 으로 못박혀 있고 CI 도 그 파일을 읽는다.
+
+22.18 이 하한인 이유: 테스트 러너가 `.ts` 파일을 Node 에 직접 넘겨 **플래그 없는 타입
+스트리핑**에 의존하는데, 그 기능이 22.18 부터 기본 활성이다. 22.17 이하에서는
+`npm install` 이 경고만 내고 통과한 뒤 `npm test` 에서 원인을 알기 어렵게 실패한다.
+
 ```bash
+node -v                     # v22.18 이상 (nvm 이 있으면 `nvm use`)
 npm install
 cp env.example .env.local   # 값을 채운다
 npm run dev
@@ -83,13 +91,14 @@ npm run verify
 `.github/workflows/verify.yml` 은 푸시·PR 마다 여기에 **`build` 를 더해** 네 단계를 돌리고,
 마지막에 프로덕션 의존성 audit 을 본다 — 로컬 `npm run verify` 에는 build 가 없다.
 
-테스트는 Node 내장 러너(`node --test`)를 쓴다. 별도 러너를 넣지 않은 이유는 순수 함수만
-테스트하기 때문이고, `test/resolve-hooks.mjs` 가 앱과 **같은 import 관례**(확장자 없음, `@/` 별칭)를
-해석해 준다 — 테스트를 위해 프로덕션 코드를 바꾸지 않기 위해서다.
+테스트는 Node 내장 러너(`node --test`)를 쓴다. 별도 러너를 넣지 않은 이유는 대상이
+**네트워크·DB 를 타지 않는 모듈**이라 러너의 모킹 기능이 필요 없기 때문이고,
+`test/resolve-hooks.mjs` 가 앱과 **같은 import 관례**(확장자 없음, `@/` 별칭)를 해석해 준다 —
+테스트를 위해 프로덕션 코드를 바꾸지 않기 위해서다.
 
-테스트가 있는 모듈. **전부 순수 함수는 아니다** — `secret-box` 는 Node `crypto` 를,
-`rate-limit` 은 모듈 수준 `Map` 을 쓴다(그래서 `resetRateLimitsForTest` 가 있다).
-"I/O 없음" 이라고 적었던 이전 문장은 사실이 아니어서 고쳤다.
+전부 순수 함수는 아니다 — `secret-box` 는 Node `crypto` 를, `rate-limit` 은 모듈 수준 `Map` 을
+쓴다(그래서 `resetRateLimitsForTest` 가 있다). 예전에 "전부 순수 함수, I/O 없음" 이라고
+적었던 것은 사실이 아니어서 고쳤다.
 
 | 모듈 | 무엇을 고정하나 |
 |---|---|
@@ -114,7 +123,7 @@ npm run verify
 - 글롭이 아무것도 매치하지 않아도 `node --test` 는 **종료코드 0** 을 낸다 → 파일 수 하한을 강제한다.
 - 파일 수만 세면 빈 `.test.ts` 로 게이트를 통과시킬 수 있다 → **검사 호출이 없는 파일을 거부**한다.
 
-하한은 통과 수 150(실측 182 의 82%) · 파일 수 11(실측 12 의 92%) 이다.
+하한은 통과 수 150(실측 181 의 83%) · 파일 수 11(실측 12 의 92%) 이다.
 파일 수는 합치기·나누기가 상시 일어나므로 더 느슨하게 잡았다. 테스트를 의도적으로 줄일 때만
 이 숫자를 내리고, 왜 줄였는지 커밋에 적는다.
 
@@ -127,7 +136,8 @@ npm run verify
 | 자막 추출 경로 | YouTube Data API 에는 제3자용 자막 본문 엔드포인트가 **없다**. `youtube-caption-extractor` 는 비공개 엔드포인트를 쓴다. ToS 원문 대조는 하지 않았다(CLAIMED). 상업적·대량 사용 전 법무 검토 필요 |
 | 배치 처리 | 브라우저 탭이 처리를 밀고 있다. 탭을 닫으면 남은 영상은 대기 상태로 멈춘다. 서버 워커(cron/queue)로 옮기는 것이 정답 |
 | Rate limit | 프로세스 메모리 기반. 서버리스 다중 인스턴스에서는 상한이 인스턴스 수만큼 곱해진다. 교체 지점은 `lib/http/rate-limit.ts` 한 파일 |
-| CSP | 기본 **report-only**. 리포트를 관찰한 뒤 `CSP_MODE=enforce` 로 올린다 |
+| CSP | 기본 **report-only**. `CSP_MODE=enforce` 는 실제로 동작하는 것을 브라우저에서 확인했다(위반 0건) — 다만 nonce 를 쓰기 위해 모든 페이지가 동적 렌더링이 됐다(정적 최적화 없음) |
+| CSP 리포트 수집 | 정책에 `report-uri`/`report-to` 가 **없다**. report-only 모드의 위반은 각 사용자의 브라우저 콘솔에만 남고 서버로 모이지 않는다 — 수집 엔드포인트를 정하는 것이 먼저다 |
 | 스케줄러 | SM-2. FSRS 가 같은 파지율에서 복습 횟수를 줄인다는 벤치마크가 있으나 2차 출처뿐이라 채택하지 않았다. `card_reviews` 가 원본 평점을 남기므로 나중에 교체해도 카드가 리셋되지 않는다 |
 | 비용 표시 | 토큰 수는 API 실측값, 금액은 **추정치**다. 단가 등급 CLAIMED(2026-06-24 캐시본). `ANTHROPIC_*_USD_PER_MTOK` 로 덮어쓸 수 있다 |
 | 실기기 검증 | 코드 검증(타입·린트·테스트·빌드)만 했다. 실제 Supabase 인스턴스에서의 동작은 **사람이 확인해야 한다** |
@@ -138,11 +148,38 @@ npm run verify
 
 [MIT](LICENSE). 이 저장소의 **자체 코드**에 적용된다.
 
-`node_modules` 의 의존성은 각자의 라이선스를 그대로 유지한다 — 프로덕션 의존성 650개를
-확인한 결과 MIT 572 · ISC 28 · Apache-2.0 20 · BSD 20 · 그 밖에 MPL-2.0 3(`axe-core`,
-`lightningcss`)과 sharp 네이티브 바인딩의 LGPL-3.0-or-later 가 있다. GPL·AGPL·SSPL·
-라이선스 불명은 **0건**이다. MPL 과 LGPL 은 해당 패키지 자신의 파일에만 걸리므로
-이 저장소를 MIT 로 두는 데 제약이 되지 않는다.
+### 빌려온 코드
+
+`src/components/ui/` 의 컴포넌트와 `src/lib/utils.ts` 의 `cn`, `src/hooks/use-mobile.ts` 는
+[shadcn/ui](https://ui.shadcn.com) 레지스트리에서 생성해 저장소 안으로 복사한 것이다
+(shadcn/ui © shadcn, MIT). 그 프로젝트의 배포 방식이 "복사해서 자기 코드로 쓴다" 이고
+`components.json` 이 그 사실을 기록한다. 원저작권 표시를 여기 남긴다.
+
+### 의존성
+
+`node_modules` 의 의존성은 각자의 라이선스를 그대로 유지한다.
+
+| 범위 | 고유 패키지 | 분포 |
+|---|---|---|
+| 프로덕션 (`npm ls --omit=dev --all`) | 444 | MIT 393 · ISC 24 · BSD-3 8 · Apache-2.0 7 · BSD-2 4 · BlueOak 2 · 그 밖 6 |
+| dev 포함 전체 | 651 | MIT 573 · ISC 28 · Apache-2.0 20 · BSD 20 · MPL-2.0 3 · 그 밖 7 |
+
+**GPL·AGPL·SSPL·라이선스 불명은 두 범위 모두 0건**이다. 재현 방법은 각 패키지의
+`package.json` `license` 필드를 위 두 트리에 대해 세는 것이다.
+
+⚠️ 두 가지를 밝혀 둔다.
+
+- **이전 판의 수치가 틀렸다.** "프로덕션 의존성 650개" 라고 적었던 것은 실제로는 dev 를
+  포함한 전체 트리였다. 근거로 이름을 댔던 MPL-2.0 두 건(`axe-core`, `lightningcss`)은
+  **프로덕션 경로로 도달하지 않는다** — 프로덕션 트리의 MPL-2.0 은 0건이다.
+  결론(MIT 로 두는 데 제약 없음)은 바뀌지 않지만 분모가 라벨과 달랐다.
+- **이 집계는 win32-x64 설치 트리 기준**이다. `sharp`·`lightningcss` 는 플랫폼별
+  바이너리 패키지를 쓰므로 리눅스에서 `npm ci` 하면 개수가 달라진다.
+
+프로덕션 트리의 `@img/sharp-*` 두 건이 `Apache-2.0 AND LGPL-3.0-or-later` 다.
+LGPL·MPL 이 이 저장소의 라이선스를 제약하지 않는다는 판단은 **등급 CLAIMED** 다 —
+두 라이선스의 카피레프트 범위가 해당 저작물 자신에 한정된다는 통상적 해석에 따른 것이고,
+법률 자문을 받은 것이 아니다. 상업적 재배포 전에는 확인이 필요하다.
 
 `package.json` 의 `"private": true` 는 그대로 둔다 — 라이선스와 다른 축이고,
 npm 레지스트리에 실수로 게시되는 것을 막는 장치다.
