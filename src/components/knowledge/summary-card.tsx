@@ -14,6 +14,8 @@ interface SummaryCardProps {
 
 export const SummaryCard = memo(function SummaryCard({ summary, viewMode }: SummaryCardProps) {
   const video = summary.videos
+  // learning_cards(count) 는 [{ count: n }] 로 온다. 카드가 없으면 빈 배열이다.
+  const cardCount = summary.learning_cards?.[0]?.count ?? 0
 
   if (viewMode === "list") {
     return (
@@ -40,7 +42,8 @@ export const SummaryCard = memo(function SummaryCard({ summary, viewMode }: Summ
                     {tag}
                   </Badge>
                 ))}
-                <span className="text-[10px] text-muted-foreground ml-auto">
+                <span className="ml-auto text-[10px] text-muted-foreground tabular-nums">
+                  {cardCount > 0 && `문항 ${cardCount} · `}
                   {new Date(summary.created_at).toLocaleDateString("ko-KR")}
                 </span>
               </div>
@@ -68,7 +71,7 @@ export const SummaryCard = memo(function SummaryCard({ summary, viewMode }: Summ
         <CardHeader className="pb-2">
           <h3 className="text-sm font-medium line-clamp-2">{summary.title}</h3>
           <p className="text-xs text-muted-foreground">
-            {video?.title || "Unknown video"}
+            {video?.title ?? "영상 정보 없음"}
           </p>
         </CardHeader>
         <CardContent className="pt-0 space-y-2">
@@ -82,7 +85,8 @@ export const SummaryCard = memo(function SummaryCard({ summary, viewMode }: Summ
               </Badge>
             ))}
           </div>
-          <p className="text-[10px] text-muted-foreground">
+          <p className="text-[10px] text-muted-foreground tabular-nums">
+            {cardCount > 0 && `문항 ${cardCount} · `}
             {new Date(summary.created_at).toLocaleDateString("ko-KR")}
           </p>
         </CardContent>

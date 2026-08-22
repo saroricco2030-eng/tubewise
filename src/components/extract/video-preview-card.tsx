@@ -13,11 +13,11 @@ export function VideoPreviewCard({ parsed }: VideoPreviewCardProps) {
   const getIcon = () => {
     switch (parsed.type) {
       case "video":
-        return <Film className="size-5 text-blue-500" />
+        return <Film className="size-5 text-muted-foreground" aria-hidden="true" />
       case "channel":
-        return <Tv className="size-5 text-emerald-500" />
+        return <Tv className="size-5 text-muted-foreground" aria-hidden="true" />
       case "playlist":
-        return <ListVideo className="size-5 text-amber-500" />
+        return <ListVideo className="size-5 text-muted-foreground" aria-hidden="true" />
       default:
         return null
     }
@@ -26,26 +26,26 @@ export function VideoPreviewCard({ parsed }: VideoPreviewCardProps) {
   const getDescription = () => {
     switch (parsed.type) {
       case "video":
-        return `Video ID: ${parsed.videoId}`
+        return `영상 ID ${parsed.videoId}`
       case "channel":
         return parsed.channelHandle
-          ? `Channel: @${parsed.channelHandle}`
-          : `Channel ID: ${parsed.channelId}`
+          ? `채널 @${parsed.channelHandle}`
+          : `채널 ID ${parsed.channelId}`
       case "playlist":
-        return `Playlist ID: ${parsed.playlistId}`
+        return `재생목록 ID ${parsed.playlistId}`
       default:
-        return "Unknown"
+        return "인식 불가"
     }
   }
 
   const getInfo = () => {
     switch (parsed.type) {
       case "video":
-        return "Transcript will be extracted from this video"
+        return "이 영상의 자막에서 지식과 회상 문항을 만듭니다"
       case "channel":
-        return "All videos from this channel will be fetched"
+        return "이 채널의 영상을 일괄 처리 큐에 넣습니다"
       case "playlist":
-        return "All videos from this playlist will be fetched"
+        return "이 재생목록의 영상을 일괄 처리 큐에 넣습니다"
       default:
         return ""
     }
@@ -67,7 +67,7 @@ export function VideoPreviewCard({ parsed }: VideoPreviewCardProps) {
           <p className="text-xs text-muted-foreground">{getInfo()}</p>
           {parsed.playlistId && parsed.type === "video" && (
             <p className="text-xs text-muted-foreground">
-              Also part of playlist: {parsed.playlistId}
+              재생목록 {parsed.playlistId} 에도 포함된 영상입니다
             </p>
           )}
         </div>

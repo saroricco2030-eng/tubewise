@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useCallback } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
@@ -16,11 +16,16 @@ interface UrlInputFormProps {
   isProcessing: boolean
 }
 
-const TYPE_LABELS: Record<string, { label: string; color: string }> = {
-  video: { label: "Video", color: "bg-blue-500/10 text-blue-600" },
-  channel: { label: "Channel", color: "bg-emerald-500/10 text-emerald-600" },
-  playlist: { label: "Playlist", color: "bg-amber-500/10 text-amber-600" },
-  unknown: { label: "Invalid", color: "bg-red-500/10 text-red-600" },
+// 격 예산: 이 화면의 액센트는 Primary CTA 한 곳뿐이다.
+// 배지마다 색을 달리하면 액센트가 4곳이 되고, 타입 구분은 글자가 이미 하고 있다.
+/** 입력이 멈춘 뒤 파싱까지의 지연. 지식베이스 검색(300ms)과 같은 감각으로 맞춘다. */
+const BULK_PARSE_DEBOUNCE_MS = 250
+
+const TYPE_LABELS: Record<string, { label: string }> = {
+  video: { label: "영상" },
+  channel: { label: "채널" },
+  playlist: { label: "재생목록" },
+  unknown: { label: "인식 불가" },
 }
 
 export function UrlInputForm({ onSubmit, isProcessing }: UrlInputFormProps) {
@@ -38,10 +43,30 @@ export function UrlInputForm({ onSubmit, isProcessing }: UrlInputFormProps) {
     }
   }, [])
 
+  // 키 입력마다 전체 텍스트를 재파싱하고 URL 수만큼 Badge 를 다시 그렸다.
+  // 같은 파일군의 지식베이스 검색에는 debounce 가 있어, 여기 없는 것은 의도가 아니었다.
+  //
+  // 🔴 debounce 만 걸면 **마지막 입력을 잃는다** — 붙여넣고 250ms 안에 제출하면
+  // 직전 파싱본이 등록된다(10개 붙여넣고 바로 누르면 조용히 9개나 0개만 들어간다).
+  // 그래서 원문을 ref 에 보관하고, 제출 시 flush 한다.
+  const bulkDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const bulkTextRef = useRef("")
+
   const handleBulkChange = useCallback((text: string) => {
-    const results = parseBulkUrls(text)
-    setBulkParsed(results)
+    bulkTextRef.current = text
+    if (bulkDebounceRef.current) clearTimeout(bulkDebounceRef.current)
+    bulkDebounceRef.current = setTimeout(
+      () => setBulkParsed(parseBulkUrls(text)),
+      BULK_PARSE_DEBOUNCE_MS
+    )
   }, [])
+
+  useEffect(
+    () => () => {
+      if (bulkDebounceRef.current) clearTimeout(bulkDebounceRef.current)
+    },
+    []
+  )
 
   const handleSingleSubmit = () => {
     if (parsed && parsed.type !== "unknown") {
@@ -50,10 +75,17 @@ export function UrlInputForm({ onSubmit, isProcessing }: UrlInputFormProps) {
   }
 
   const handleBulkSubmit = () => {
-    const valid = bulkParsed.filter((p) => p.type !== "unknown")
-    if (valid.length > 0) {
-      onSubmit(valid)
+    // 대기 중인 debounce 를 버리고 **지금 입력된 원문**을 다시 판다.
+    // 화면에 보이던 개수와 실제 등록 개수가 갈리면 사용자는 무엇이 빠졌는지 모른다.
+    if (bulkDebounceRef.current) {
+      clearTimeout(bulkDebounceRef.current)
+      bulkDebounceRef.current = null
     }
+    const parsed = parseBulkUrls(bulkTextRef.current)
+    setBulkParsed(parsed)
+
+    const valid = parsed.filter((entry) => entry.type !== "unknown")
+    if (valid.length > 0) onSubmit(valid)
   }
 
   return (
@@ -62,18 +94,19 @@ export function UrlInputForm({ onSubmit, isProcessing }: UrlInputFormProps) {
         <TabsList className="grid w-full grid-cols-2">
           <TabsTrigger value="single" className="gap-2">
             <LinkIcon className="size-3.5" />
-            Single URL
+            URL 하나
           </TabsTrigger>
           <TabsTrigger value="bulk" className="gap-2">
             <List className="size-3.5" />
-            Bulk URLs
+            여러 URL
           </TabsTrigger>
         </TabsList>
 
         <TabsContent value="single" className="space-y-4">
           <div className="relative">
             <Input
-              placeholder="Paste YouTube URL (video, channel, or playlist)..."
+              aria-label="YouTube URL"
+              placeholder="YouTube URL 붙여넣기 (영상 · 채널 · 재생목록)"
               value={singleUrl}
               onChange={(e) => handleUrlChange(e.target.value)}
               className="h-12 pr-24 text-base"
@@ -84,7 +117,7 @@ export function UrlInputForm({ onSubmit, isProcessing }: UrlInputFormProps) {
             {parsed && parsed.type !== "unknown" && (
               <Badge
                 variant="secondary"
-                className={`absolute right-14 top-1/2 -translate-y-1/2 ${TYPE_LABELS[parsed.type].color}`}
+                className="absolute right-14 top-1/2 -translate-y-1/2 font-normal"
               >
                 {parsed.type === "channel" && <Tv className="mr-1 size-3" />}
                 {TYPE_LABELS[parsed.type].label}
@@ -99,7 +132,7 @@ export function UrlInputForm({ onSubmit, isProcessing }: UrlInputFormProps) {
               {isProcessing ? (
                 <Loader2 className="size-4 animate-spin" />
               ) : (
-                "Go"
+                "시작"
               )}
             </Button>
           </div>
@@ -110,7 +143,7 @@ export function UrlInputForm({ onSubmit, isProcessing }: UrlInputFormProps) {
 
           {parsed?.type === "unknown" && singleUrl.trim() && (
             <p className="text-sm text-destructive">
-              Invalid YouTube URL. Supported: video, channel (@handle), playlist
+              인식할 수 없는 YouTube URL 입니다. 영상 · 채널(@handle) · 재생목록을 지원합니다.
             </p>
           )}
         </TabsContent>
@@ -122,8 +155,8 @@ export function UrlInputForm({ onSubmit, isProcessing }: UrlInputFormProps) {
           />
           <div className="flex items-center justify-between">
             <p className="text-sm text-muted-foreground">
-              {bulkParsed.filter((p) => p.type !== "unknown").length} valid /{" "}
-              {bulkParsed.length} total
+              유효 {bulkParsed.filter((p) => p.type !== "unknown").length} / 전체{" "}
+              {bulkParsed.length}
             </p>
             <Button
               onClick={handleBulkSubmit}
@@ -135,8 +168,7 @@ export function UrlInputForm({ onSubmit, isProcessing }: UrlInputFormProps) {
               {isProcessing ? (
                 <Loader2 className="mr-2 size-4 animate-spin" />
               ) : null}
-              Process {bulkParsed.filter((p) => p.type !== "unknown").length}{" "}
-              URLs
+              {bulkParsed.filter((p) => p.type !== "unknown").length}개 일괄 등록
             </Button>
           </div>
         </TabsContent>

@@ -4,6 +4,7 @@ import Link from "next/link"
 import { usePathname } from "next/navigation"
 import {
   BookOpen,
+  Brain,
   Download,
   ListVideo,
   Settings,
@@ -24,31 +25,14 @@ import {
 } from "@/components/ui/sidebar"
 import { ThemeToggle } from "@/components/layout/theme-toggle"
 
+// 복습이 목록의 맨 위에 있는 것은 정보 구조가 아니라 제품 주장이다 —
+// 이 앱에서 학습이 실제로 일어나는 곳은 요약 열람이 아니라 회상 연습이다.
 const navItems = [
-  {
-    title: "Extract",
-    href: "/extract",
-    icon: Download,
-    description: "YouTube transcripts",
-  },
-  {
-    title: "Knowledge",
-    href: "/knowledge",
-    icon: BookOpen,
-    description: "Summaries & insights",
-  },
-  {
-    title: "Jobs",
-    href: "/jobs",
-    icon: ListVideo,
-    description: "Batch processing",
-  },
-  {
-    title: "Settings",
-    href: "/settings",
-    icon: Settings,
-    description: "API keys & preferences",
-  },
+  { title: "복습", href: "/review", icon: Brain },
+  { title: "추출", href: "/extract", icon: Download },
+  { title: "지식베이스", href: "/knowledge", icon: BookOpen },
+  { title: "일괄 처리", href: "/jobs", icon: ListVideo },
+  { title: "설정", href: "/settings", icon: Settings },
 ]
 
 export function AppSidebar() {
@@ -64,14 +48,14 @@ export function AppSidebar() {
           <div className="flex flex-col group-data-[collapsible=icon]:hidden">
             <span className="text-sm font-semibold">TubeWise</span>
             <span className="text-[10px] text-muted-foreground leading-none">
-              Knowledge Extractor
+              보고 끝내지 않기
             </span>
           </div>
         </Link>
       </SidebarHeader>
       <SidebarContent>
         <SidebarGroup>
-          <SidebarGroupLabel>Navigation</SidebarGroupLabel>
+          <SidebarGroupLabel>메뉴</SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu>
               {navItems.map((item) => (
